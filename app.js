@@ -1,6 +1,7 @@
 // ======================================================
 // APTUNE 2.0
-// GITHUB + SUPABASE STORAGE VERSION
+// GITHUB + SUPABASE STORAGE
+// SONGS ONLY VERSION
 // ======================================================
 
 
@@ -9,26 +10,23 @@
 // ======================================================
 
 const SUPABASE_URL =
-    "https://sushzctvlwljihmaokxl.supabase.co";
+    "https://matltepixjduxxzohtcb.supabase.co";
 
 const SUPABASE_KEY =
-    "sb_publishable_JiiPzU-rD8MncK1JLnTCLg_RW7WF7cy";
+    "sb_publishable_xX_BOT6rwN1WowFy-95j4w_7v48Bg-f";
 
+const SONG_BUCKET = "songs";
+
+
+// ======================================================
+// CREATE SUPABASE CLIENT
+// ======================================================
 
 const supabaseClient =
     window.supabase.createClient(
         SUPABASE_URL,
         SUPABASE_KEY
     );
-
-
-// ======================================================
-// BUCKET NAMES
-// ======================================================
-
-const SONG_BUCKET = "songs";
-
-const IMAGE_BUCKET = "images";
 
 
 // ======================================================
@@ -91,9 +89,14 @@ let filteredSongs = [];
 
 let currentIndex = -1;
 
-let isShuffle = false;
+let shuffleMode = false;
 
 let repeatMode = false;
+
+
+// ======================================================
+// LOCAL STORAGE
+// ======================================================
 
 let likedSongs =
     JSON.parse(
@@ -113,21 +116,25 @@ let recentlyPlayed =
 const DEFAULT_COVER =
     "data:image/svg+xml;charset=UTF-8," +
     encodeURIComponent(`
-        <svg xmlns="http://www.w3.org/2000/svg"
-             width="500"
-             height="500"
-             viewBox="0 0 500 500">
+        <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="500"
+            height="500"
+            viewBox="0 0 500 500"
+        >
 
-            <rect width="500"
-                  height="500"
-                  fill="#17171d"/>
+            <rect
+                width="500"
+                height="500"
+                fill="#17171d"
+            />
 
             <text
-                x="50%"
-                y="50%"
-                dominant-baseline="middle"
+                x="250"
+                y="275"
                 text-anchor="middle"
-                font-size="100">
+                font-size="120"
+            >
                 🎧
             </text>
 
@@ -136,65 +143,54 @@ const DEFAULT_COVER =
 
 
 // ======================================================
-// GET PUBLIC URL
+// CHECK ELEMENTS
 // ======================================================
 
-function getSongUrl(fileName) {
+console.log("======================================");
+console.log("APTUNE STARTING");
+console.log("======================================");
 
-    return supabaseClient
-        .storage
-        .from(SONG_BUCKET)
-        .getPublicUrl(fileName)
-        .data
-        .publicUrl;
+console.log(
+    "Supabase URL:",
+    SUPABASE_URL
+);
 
-}
+console.log(
+    "Song bucket:",
+    SONG_BUCKET
+);
 
-
-function getImageUrl(fileName) {
-
-    return supabaseClient
-        .storage
-        .from(IMAGE_BUCKET)
-        .getPublicUrl(fileName)
-        .data
-        .publicUrl;
-
-}
+console.log(
+    "Supabase client:",
+    supabaseClient
+);
 
 
 // ======================================================
-// NORMALIZE NAME
+// GET SONG PUBLIC URL
 // ======================================================
 
-function normalizeName(name) {
+function getSongURL(fileName) {
 
-    return name
+    const result =
+        supabaseClient
+            .storage
+            .from(SONG_BUCKET)
+            .getPublicUrl(fileName);
 
-        .toLowerCase()
+    console.log(
+        "Generated URL:",
+        fileName,
+        result.data?.publicUrl
+    );
 
-        .replace(
-            /\.[^/.]+$/,
-            ""
-        )
-
-        .replace(
-            /[_\-]+/g,
-            " "
-        )
-
-        .replace(
-            /\s+/g,
-            " "
-        )
-
-        .trim();
+    return result.data?.publicUrl || "";
 
 }
 
 
 // ======================================================
-// CLEAN TITLE
+// CLEAN SONG TITLE
 // ======================================================
 
 function cleanTitle(fileName) {
@@ -207,7 +203,7 @@ function cleanTitle(fileName) {
         )
 
         .replace(
-            /[_\-]+/g,
+            /[_-]+/g,
             " "
         )
 
@@ -222,277 +218,346 @@ function cleanTitle(fileName) {
 
 
 // ======================================================
-// ARTIST EXTRACTION
+// ESCAPE HTML
 // ======================================================
 
-function getArtist(fileName) {
+function escapeHTML(value) {
 
-    const clean =
-        cleanTitle(fileName);
+    return String(value)
 
+        .replace(
+            /&/g,
+            "&amp;"
+        )
 
-    // Example:
-    // Arijit Singh - Apna Bana Le
+        .replace(
+            /</g,
+            "&lt;"
+        )
 
-    if (clean.includes(" - ")) {
+        .replace(
+            />/g,
+            "&gt;"
+        )
 
-        const parts =
-            clean.split(" - ");
+        .replace(
+            /"/g,
+            "&quot;"
+        )
 
-        if (parts.length >= 2) {
-
-            return parts[0].trim();
-
-        }
-
-    }
-
-
-    return "Aptune";
-}
-
-
-// ======================================================
-// FIND IMAGE
-// ======================================================
-
-async function findMatchingImage(
-    songFile,
-    imageFiles
-) {
-
-    const songName =
-        normalizeName(songFile.name);
-
-
-    // ------------------------------------------
-    // EXACT MATCH
-    // ------------------------------------------
-
-    let image =
-        imageFiles.find(
-            file =>
-                normalizeName(file.name) ===
-                songName
+        .replace(
+            /'/g,
+            "&#039;"
         );
-
-
-    if (image) {
-
-        return getImageUrl(
-            image.name
-        );
-
-    }
-
-
-    // ------------------------------------------
-    // PARTIAL MATCH
-    // ------------------------------------------
-
-    image =
-        imageFiles.find(
-            file => {
-
-                const imageName =
-                    normalizeName(
-                        file.name
-                    );
-
-                return (
-                    imageName.includes(songName) ||
-                    songName.includes(imageName)
-                );
-
-            }
-        );
-
-
-    if (image) {
-
-        return getImageUrl(
-            image.name
-        );
-
-    }
-
-
-    return DEFAULT_COVER;
 
 }
 
 
 // ======================================================
-// LOAD FILES FROM SUPABASE
+// LOAD SONGS
 // ======================================================
 
 async function loadSongs() {
 
+    console.log("");
+    console.log("======================================");
+    console.log("LOADING SONGS");
+    console.log("======================================");
+
     statusText.textContent =
-        "Loading songs...";
+        "Connecting to Aptune music library...";
+
 
     try {
 
-        // ------------------------------------------
-        // SONG FILES
-        // ------------------------------------------
+        // ----------------------------------------------
+        // LIST SUPABASE SONG BUCKET
+        // ----------------------------------------------
+
+        console.log(
+            "Checking bucket:",
+            SONG_BUCKET
+        );
+
 
         const {
-            data: songFiles,
-            error: songError
+            data,
+            error
         } =
             await supabaseClient
                 .storage
                 .from(SONG_BUCKET)
-                .list("", {
-                    limit: 1000,
-                    sortBy: {
-                        column: "name",
-                        order: "asc"
+                .list(
+                    "",
+                    {
+                        limit: 1000,
+                        offset: 0,
+                        sortBy: {
+                            column: "name",
+                            order: "asc"
+                        }
                     }
-                });
+                );
 
 
-        if (songError) {
+        // ----------------------------------------------
+        // ERROR
+        // ----------------------------------------------
 
-            throw songError;
+        if (error) {
 
-        }
-
-
-        // ------------------------------------------
-        // IMAGE FILES
-        // ------------------------------------------
-
-        const {
-            data: imageFiles,
-            error: imageError
-        } =
-            await supabaseClient
-                .storage
-                .from(IMAGE_BUCKET)
-                .list("", {
-                    limit: 1000,
-                    sortBy: {
-                        column: "name",
-                        order: "asc"
-                    }
-                });
-
-
-        if (imageError) {
-
-            console.warn(
-                "Image loading error:",
-                imageError
+            console.error(
+                "SUPABASE STORAGE ERROR:",
+                error
             );
 
+
+            statusText.textContent =
+                "Supabase error: " +
+                error.message;
+
+
+            songGrid.innerHTML = `
+
+                <div class="empty">
+
+                    ❌<br><br>
+
+                    <strong>Could not load songs</strong>
+
+                    <br><br>
+
+                    ${escapeHTML(
+                        error.message
+                    )}
+
+                    <br><br>
+
+                    Check that the public bucket is named:
+
+                    <br>
+
+                    <strong>songs</strong>
+
+                </div>
+
+            `;
+
+
+            return;
+
         }
 
 
-        const validImages =
-            (imageFiles || [])
-                .filter(
-                    file =>
-                        /\.(jpg|jpeg|png|webp|gif)$/i
-                            .test(file.name)
-                );
+        // ----------------------------------------------
+        // SHOW RAW RESPONSE
+        // ----------------------------------------------
+
+        console.log(
+            "Supabase returned:",
+            data
+        );
 
 
-        // ------------------------------------------
+        // ----------------------------------------------
+        // NO FILES
+        // ----------------------------------------------
+
+        if (!data || data.length === 0) {
+
+            console.warn(
+                "Bucket exists but contains no files."
+            );
+
+
+            statusText.textContent =
+                "No files found in songs bucket.";
+
+
+            songGrid.innerHTML = `
+
+                <div class="empty">
+
+                    🎵<br><br>
+
+                    <strong>No songs found</strong>
+
+                    <br><br>
+
+                    Put your MP3 files directly inside:
+
+                    <br><br>
+
+                    <strong>Storage → songs</strong>
+
+                </div>
+
+            `;
+
+
+            return;
+
+        }
+
+
+        // ----------------------------------------------
+        // FILTER AUDIO FILES
+        // ----------------------------------------------
+
+        const audioFiles =
+            data.filter(
+                file =>
+                    /\.(mp3|wav|ogg|m4a|aac|flac)$/i
+                        .test(file.name)
+            );
+
+
+        console.log(
+            "All files:",
+            data.length
+        );
+
+        console.log(
+            "Audio files:",
+            audioFiles.length
+        );
+
+
+        console.log(
+            "Audio file list:",
+            audioFiles
+        );
+
+
+        // ----------------------------------------------
+        // NO AUDIO
+        // ----------------------------------------------
+
+        if (audioFiles.length === 0) {
+
+            statusText.textContent =
+                "Bucket found, but no audio files were detected.";
+
+
+            songGrid.innerHTML = `
+
+                <div class="empty">
+
+                    🎵<br><br>
+
+                    No MP3 files found.
+
+                    <br><br>
+
+                    Supported:
+
+                    <br>
+
+                    MP3 • WAV • OGG • M4A • AAC • FLAC
+
+                </div>
+
+            `;
+
+
+            return;
+
+        }
+
+
+        // ----------------------------------------------
         // CREATE SONG OBJECTS
-        // ------------------------------------------
+        // ----------------------------------------------
 
-        const validAudio =
-            (songFiles || [])
-                .filter(
-                    file =>
-                        /\.(mp3|wav|ogg|m4a|aac|flac)$/i
-                            .test(file.name)
-                );
+        songs =
+            audioFiles.map(
+                file => {
 
-
-        songs = [];
+                    const publicURL =
+                        getSongURL(
+                            file.name
+                        );
 
 
-        for (
-            const file
-            of validAudio
-        ) {
+                    return {
 
-            const song = {
+                        id:
+                            file.name,
 
-                id:
-                    file.name,
+                        filename:
+                            file.name,
 
-                filename:
-                    file.name,
+                        title:
+                            cleanTitle(
+                                file.name
+                            ),
 
-                title:
-                    cleanTitle(
-                        file.name
-                    ),
+                        artist:
+                            "Aptune",
 
-                artist:
-                    getArtist(
-                        file.name
-                    ),
+                        url:
+                            publicURL,
 
-                url:
-                    getSongUrl(
-                        file.name
-                    ),
+                        image:
+                            DEFAULT_COVER
 
-                image:
-                    await findMatchingImage(
-                        file,
-                        validImages
-                    )
+                    };
 
-            };
+                }
+            );
 
 
-            songs.push(song);
-
-        }
-
+        // ----------------------------------------------
+        // COPY TO FILTERED
+        // ----------------------------------------------
 
         filteredSongs =
             [...songs];
 
 
-        // ------------------------------------------
-        // DISPLAY
-        // ------------------------------------------
+        // ----------------------------------------------
+        // RENDER
+        // ----------------------------------------------
 
         renderSongs(
             filteredSongs
         );
 
 
-        if (songs.length === 0) {
+        // ----------------------------------------------
+        // STATUS
+        // ----------------------------------------------
 
-            statusText.textContent =
-                "No songs found. Check your Supabase songs bucket.";
+        statusText.textContent =
+            `${songs.length} songs loaded 🎵`;
 
-        } else {
 
-            statusText.textContent =
-                `${songs.length} songs available`;
+        console.log("");
+        console.log(
+            "======================================"
+        );
 
-        }
+        console.log(
+            "APTUNE SONGS LOADED:",
+            songs.length
+        );
+
+        console.log(
+            "======================================"
+        );
 
 
     } catch (error) {
 
         console.error(
-            "Aptune loading error:",
+            "APTUNE FATAL ERROR:",
             error
         );
 
 
         statusText.textContent =
-            "Unable to load songs from Supabase.";
+            "Connection error: " +
+            error.message;
 
     }
 
@@ -528,13 +593,13 @@ function renderSongs(list) {
 
 
     list.forEach(
-        (song, index) => {
+        song => {
 
             const originalIndex =
                 songs.indexOf(song);
 
 
-            const isLiked =
+            const liked =
                 likedSongs.includes(
                     song.id
                 );
@@ -552,30 +617,31 @@ function renderSongs(list) {
 
             card.innerHTML = `
 
-                <div class="song-image-wrapper">
+                <div
+                    class="song-image-wrapper"
+                >
 
                     <img
                         class="song-image"
-                        src="${escapeAttribute(song.image)}"
+                        src="${DEFAULT_COVER}"
                         alt=""
-                        loading="lazy"
-                        onerror="this.src='${DEFAULT_COVER}'"
                     >
+
 
                     <button
                         class="like-button ${
-                            isLiked
+                            liked
                                 ? "liked"
                                 : ""
                         }"
-                        data-like="${escapeAttribute(song.id)}"
                     >
                         ${
-                            isLiked
+                            liked
                                 ? "♥"
                                 : "♡"
                         }
                     </button>
+
 
                     <button
                         class="card-play"
@@ -585,14 +651,24 @@ function renderSongs(list) {
 
                 </div>
 
+
                 <div class="song-info">
 
-                    <div class="song-title">
-                        ${escapeHTML(song.title)}
+                    <div
+                        class="song-title"
+                    >
+                        ${escapeHTML(
+                            song.title
+                        )}
                     </div>
 
-                    <div class="song-artist">
-                        ${escapeHTML(song.artist)}
+
+                    <div
+                        class="song-artist"
+                    >
+                        ${escapeHTML(
+                            song.artist
+                        )}
                     </div>
 
                 </div>
@@ -600,25 +676,57 @@ function renderSongs(list) {
             `;
 
 
-            // --------------------------------------
-            // PLAY
-            // --------------------------------------
+            // ------------------------------------------
+            // PLAY BUTTON
+            // ------------------------------------------
 
-            card
-                .querySelector(".card-play")
-                .addEventListener(
-                    "click",
-                    event => {
-
-                        event.stopPropagation();
-
-                        playSong(
-                            originalIndex
-                        );
-
-                    }
+            const cardPlay =
+                card.querySelector(
+                    ".card-play"
                 );
 
+
+            cardPlay.addEventListener(
+                "click",
+                event => {
+
+                    event.stopPropagation();
+
+                    playSong(
+                        originalIndex
+                    );
+
+                }
+            );
+
+
+            // ------------------------------------------
+            // LIKE BUTTON
+            // ------------------------------------------
+
+            const likeButton =
+                card.querySelector(
+                    ".like-button"
+                );
+
+
+            likeButton.addEventListener(
+                "click",
+                event => {
+
+                    event.stopPropagation();
+
+                    toggleLike(
+                        song.id
+                    );
+
+                }
+            );
+
+
+            // ------------------------------------------
+            // CARD CLICK
+            // ------------------------------------------
 
             card.addEventListener(
                 "click",
@@ -630,26 +738,6 @@ function renderSongs(list) {
 
                 }
             );
-
-
-            // --------------------------------------
-            // LIKE
-            // --------------------------------------
-
-            card
-                .querySelector(".like-button")
-                .addEventListener(
-                    "click",
-                    event => {
-
-                        event.stopPropagation();
-
-                        toggleLike(
-                            song.id
-                        );
-
-                    }
-                );
 
 
             songGrid.appendChild(
@@ -686,12 +774,32 @@ function playSong(index) {
         songs[currentIndex];
 
 
+    console.log(
+        "Playing:",
+        song.title
+    );
+
+
+    console.log(
+        "Audio URL:",
+        song.url
+    );
+
+
+    // ----------------------------------------------
+    // SET AUDIO
+    // ----------------------------------------------
+
     audio.src =
         song.url;
 
 
     audio.load();
 
+
+    // ----------------------------------------------
+    // PLAYER INFO
+    // ----------------------------------------------
 
     playerTitle.textContent =
         song.title;
@@ -702,9 +810,12 @@ function playSong(index) {
 
 
     playerCover.src =
-        song.image ||
         DEFAULT_COVER;
 
+
+    // ----------------------------------------------
+    // PLAY
+    // ----------------------------------------------
 
     audio.play()
         .then(
@@ -719,13 +830,21 @@ function playSong(index) {
             error => {
 
                 console.error(
-                    "Playback error:",
+                    "PLAYBACK ERROR:",
                     error
                 );
+
+
+                statusText.textContent =
+                    "Cannot play this song. Check Supabase Storage permissions.";
 
             }
         );
 
+
+    // ----------------------------------------------
+    // RECENTLY PLAYED
+    // ----------------------------------------------
 
     addRecentlyPlayed(
         song
@@ -746,7 +865,7 @@ playBtn.addEventListener(
             currentIndex === -1
         ) {
 
-            if (songs.length) {
+            if (songs.length > 0) {
 
                 playSong(0);
 
@@ -771,6 +890,10 @@ playBtn.addEventListener(
 );
 
 
+// ======================================================
+// AUDIO PLAY
+// ======================================================
+
 audio.addEventListener(
     "play",
     () => {
@@ -781,6 +904,10 @@ audio.addEventListener(
     }
 );
 
+
+// ======================================================
+// AUDIO PAUSE
+// ======================================================
 
 audio.addEventListener(
     "pause",
@@ -794,7 +921,28 @@ audio.addEventListener(
 
 
 // ======================================================
-// NEXT
+// AUDIO ERROR
+// ======================================================
+
+audio.addEventListener(
+    "error",
+    () => {
+
+        console.error(
+            "AUDIO ERROR:",
+            audio.error
+        );
+
+
+        statusText.textContent =
+            "Audio could not be loaded.";
+
+    }
+);
+
+
+// ======================================================
+// NEXT SONG
 // ======================================================
 
 function nextSong() {
@@ -809,7 +957,7 @@ function nextSong() {
     let nextIndex;
 
 
-    if (isShuffle) {
+    if (shuffleMode) {
 
         nextIndex =
             Math.floor(
@@ -856,49 +1004,43 @@ nextBtn.addEventListener(
 
 
 // ======================================================
-// PREVIOUS
+// PREVIOUS SONG
 // ======================================================
-
-function previousSong() {
-
-    if (!songs.length) {
-
-        return;
-
-    }
-
-
-    // If song already played more than 3 sec,
-    // restart it.
-
-    if (
-        audio.currentTime > 3
-    ) {
-
-        audio.currentTime =
-            0;
-
-        return;
-
-    }
-
-
-    const previousIndex =
-        currentIndex <= 0
-            ? songs.length - 1
-            : currentIndex - 1;
-
-
-    playSong(
-        previousIndex
-    );
-
-}
-
 
 previousBtn.addEventListener(
     "click",
-    previousSong
+    () => {
+
+        if (!songs.length) {
+
+            return;
+
+        }
+
+
+        if (
+            audio.currentTime > 3
+        ) {
+
+            audio.currentTime =
+                0;
+
+            return;
+
+        }
+
+
+        const previousIndex =
+            currentIndex <= 0
+                ? songs.length - 1
+                : currentIndex - 1;
+
+
+        playSong(
+            previousIndex
+        );
+
+    }
 );
 
 
@@ -934,20 +1076,28 @@ audio.addEventListener(
 
 function toggleShuffle() {
 
-    isShuffle =
-        !isShuffle;
+    shuffleMode =
+        !shuffleMode;
+
+
+    const opacity =
+        shuffleMode
+            ? "1"
+            : ".55";
 
 
     shuffleBtn.style.opacity =
-        isShuffle
-            ? "1"
-            : ".55";
+        opacity;
 
 
     shuffleHeader.style.opacity =
-        isShuffle
-            ? "1"
-            : ".55";
+        opacity;
+
+
+    console.log(
+        "Shuffle:",
+        shuffleMode
+    );
 
 }
 
@@ -981,6 +1131,12 @@ repeatBtn.addEventListener(
                 ? "1"
                 : ".55";
 
+
+        console.log(
+            "Repeat:",
+            repeatMode
+        );
+
     }
 );
 
@@ -1011,7 +1167,8 @@ audio.addEventListener(
     () => {
 
         if (
-            !audio.duration
+            !audio.duration ||
+            !isFinite(audio.duration)
         ) {
 
             return;
@@ -1030,12 +1187,17 @@ audio.addEventListener(
 );
 
 
+// ======================================================
+// PROGRESS SEEK
+// ======================================================
+
 progress.addEventListener(
     "input",
     () => {
 
         if (
-            !audio.duration
+            !audio.duration ||
+            !isFinite(audio.duration)
         ) {
 
             return;
@@ -1079,7 +1241,6 @@ searchInput.addEventListener(
             filteredSongs =
                 songs.filter(
                     song =>
-
                         song.title
                             .toLowerCase()
                             .includes(query)
@@ -1089,7 +1250,6 @@ searchInput.addEventListener(
                         song.artist
                             .toLowerCase()
                             .includes(query)
-
                 );
 
         }
@@ -1104,7 +1264,7 @@ searchInput.addEventListener(
 
 
 // ======================================================
-// LIKES
+// LIKE SONG
 // ======================================================
 
 function toggleLike(id) {
@@ -1184,8 +1344,6 @@ document.addEventListener(
     "keydown",
     event => {
 
-        // Space = play/pause
-
         if (
             event.code === "Space" &&
             event.target.tagName !== "INPUT"
@@ -1198,8 +1356,6 @@ document.addEventListener(
         }
 
 
-        // Arrow Right
-
         if (
             event.code === "ArrowRight"
         ) {
@@ -1209,13 +1365,11 @@ document.addEventListener(
         }
 
 
-        // Arrow Left
-
         if (
             event.code === "ArrowLeft"
         ) {
 
-            previousSong();
+            previousBtn.click();
 
         }
 
@@ -1224,55 +1378,14 @@ document.addEventListener(
 
 
 // ======================================================
-// ESCAPE HTML
+// INITIAL VOLUME
 // ======================================================
 
-function escapeHTML(value) {
-
-    return String(value)
-        .replace(
-            /&/g,
-            "&amp;"
-        )
-        .replace(
-            /</g,
-            "&lt;"
-        )
-        .replace(
-            />/g,
-            "&gt;"
-        )
-        .replace(
-            /"/g,
-            "&quot;"
-        )
-        .replace(
-            /'/g,
-            "&#039;"
-        );
-
-}
-
-
-// ======================================================
-// ESCAPE ATTRIBUTE
-// ======================================================
-
-function escapeAttribute(value) {
-
-    return escapeHTML(
-        value
-    );
-
-}
+audio.volume = 1;
 
 
 // ======================================================
 // START APTUNE
 // ======================================================
-
-audio.volume =
-    1;
-
 
 loadSongs();
